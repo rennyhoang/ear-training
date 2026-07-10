@@ -18,7 +18,7 @@ const SLOT_OPTIONS = ["I", "ii", "iii", "IV", "V", "vi", "vii°"]
 const MINOR_OPTIONS = ["i", "ii°", "III", "iv", "v", "VI", "VII"]
 
 export function ProgressionExercise({ difficulty: propDifficulty }: ProgressionExerciseProps) {
-  const { playProgression } = useAudio()
+  const { play, playProgression } = useAudio()
   const { settings } = useSettings()
   const difficulty = propDifficulty ?? settings.progressionDifficulty
   const questionsPerSession = settings.questionsPerSession
@@ -70,6 +70,16 @@ export function ProgressionExercise({ difficulty: propDifficulty }: ProgressionE
     if (!question) return
     await playProgression(question.midiChords, { tempo: 1, chordDuration: 1.5 })
   }, [question, playProgression])
+
+  const handlePlayTonic = useCallback(async () => {
+    if (!question) return
+    const root = question.tonic + 4 * 12
+    await play({
+      notes: [root, root + 4, root + 7],
+      duration: 1.5,
+      mode: "block",
+    })
+  }, [question, play])
 
   const handleSelectSlot = useCallback((index: number) => {
     setCurrentSlot(index)
@@ -138,10 +148,16 @@ export function ProgressionExercise({ difficulty: propDifficulty }: ProgressionE
       questionNumber={questionNum}
     >
       <div className="space-y-6">
-        <div className="text-center">
+        <div className="flex items-center justify-center gap-3">
           <span className="rounded bg-neutral-800 px-3 py-1 text-sm text-neutral-300">
             Key: {keyName}
           </span>
+          <button
+            onClick={handlePlayTonic}
+            className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+          >
+            Play tonic
+          </button>
         </div>
 
         {hasPlayed && !feedback && (
