@@ -20,7 +20,7 @@ interface MelodyExerciseProps {
 }
 
 export function MelodyExercise({ difficulty: propDifficulty }: MelodyExerciseProps) {
-  const { play, playMelody } = useAudio()
+  const { playMelody } = useAudio()
   const { settings } = useSettings()
   const difficulty = propDifficulty ?? settings.melodyDifficulty
   const questionsPerSession = settings.questionsPerSession
@@ -41,8 +41,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
     }
     const q = generateMelodyQuestion(difficulty)
     setQuestion(q)
-    // First note is given to the user
-    setUserNotes([q.midiNotes[0]])
+    setUserNotes([])
     setFeedback(null)
     setHasPlayed(false)
     setQuestionNum((n) => n + 1)
@@ -59,20 +58,12 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
     await playMelody(question.midiNotes, { tempo: 1 })
   }, [question, playMelody])
 
-  const handleReplay = useCallback(async () => {
-    if (!question) return
-    await playMelody(question.midiNotes, { tempo: 1 })
-  }, [question, playMelody])
-
   const handleNoteClick = useCallback(
     (midi: number) => {
       if (!question || feedback) return
 
       const nextIndex = userNotes.length
       if (nextIndex >= question.midiNotes.length) return
-
-      // Clicking the given first note is always allowed as a reference
-      if (midi === question.midiNotes[0]) return
 
       const correctNote = question.midiNotes[nextIndex]
       const isCorrect = midi === correctNote
@@ -116,9 +107,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
   if (!question) return null
 
   const givenNote = question.midiNotes[0]
-  const enteredNotes = userNotes.slice(0) // all notes including given
   const givenNames = givenNote ? noteLabel(givenNote) : ""
-  const userEnteredLabels = userNotes.slice(1).map((m) => noteLabel(m)).join(" ")
 
   return (
     <ExerciseShell
@@ -130,22 +119,13 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
       questionNumber={questionNum}
     >
       <div className="space-y-6">
-        {hasPlayed && !feedback && (
-          <button
-            onClick={handleReplay}
-            className="mx-auto block text-sm text-neutral-500 underline hover:text-neutral-300"
-          >
-            Replay melody
-          </button>
-        )}
-
         <div className="min-h-[40px] rounded border border-neutral-700 bg-neutral-900 p-3 text-center font-mono text-lg">
           {hasPlayed ? (
             <>
               <span className="text-emerald-400">{givenNames}</span>
-              {userEnteredLabels && (
+              {userNotes.length > 0 && (
                 <span className="text-neutral-100">
-                  {" "}{userEnteredLabels}
+                  {" "}{userNotes.map((m) => noteLabel(m)).join(" ")}
                 </span>
               )}
               {userNotes.length < question.midiNotes.length && !feedback && (
@@ -161,7 +141,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
           <PianoKeyboard
             startOctave={3}
             endOctave={5}
-            activeNotes={userNotes.slice(1)}
+            activeNotes={userNotes}
             givenNotes={[givenNote]}
             onNoteClick={handleNoteClick}
             interactive={!feedback}
@@ -171,7 +151,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
         {hasPlayed && !feedback && userNotes.length < question.midiNotes.length && (
           <p className="text-center text-sm text-neutral-500">
-            Note {userNotes.length} of {question.midiNotes.length} — click the next pitch
+            Enter note {userNotes.length + 1} of {question.midiNotes.length}
           </p>
         )}
 
@@ -181,13 +161,13 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
         {!hasPlayed && (
           <p className="text-center text-neutral-500">
-            Press Play to hear the melody (the first note is given).
+            Press Play to hear the melody (the first note is a hint).
           </p>
         )}
 
         {feedback && (
           <button
-            onClick={handleReplay}
+            onClick={() => playMelody(question.midiNotes, { tempo: 1 })}
             className="mx-auto block text-sm text-neutral-500 underline hover:text-neutral-300"
           >
             Hear answer
