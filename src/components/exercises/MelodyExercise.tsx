@@ -56,19 +56,8 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
   const handlePlay = useCallback(async () => {
     if (!question) return
     setHasPlayed(true)
-    await play({
-      notes: [
-        question.tonic + 4 * 12,
-        question.tonic + 4 * 12 + 4,
-        question.tonic + 4 * 12 + 7,
-      ],
-      duration: 1,
-      mode: "block",
-    })
-    setTimeout(async () => {
-      await playMelody(question.midiNotes, { tempo: 1 })
-    }, 1500)
-  }, [question, play, playMelody])
+    await playMelody(question.midiNotes, { tempo: 1 })
+  }, [question, playMelody])
 
   const handleReplay = useCallback(async () => {
     if (!question) return
@@ -81,6 +70,9 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
       const nextIndex = userNotes.length
       if (nextIndex >= question.midiNotes.length) return
+
+      // Clicking the given first note is always allowed as a reference
+      if (midi === question.midiNotes[0]) return
 
       const correctNote = question.midiNotes[nextIndex]
       const isCorrect = midi === correctNote
@@ -169,7 +161,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
           <PianoKeyboard
             startOctave={3}
             endOctave={5}
-            activeNotes={userNotes.slice(0)}
+            activeNotes={userNotes.slice(1)}
             givenNotes={[givenNote]}
             onNoteClick={handleNoteClick}
             interactive={!feedback}
