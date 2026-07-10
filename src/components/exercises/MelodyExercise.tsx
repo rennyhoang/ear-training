@@ -106,9 +106,6 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
   if (!question) return null
 
-  const givenNote = question.midiNotes[0]
-  const givenNames = givenNote ? noteLabel(givenNote) : ""
-
   return (
     <ExerciseShell
       title="Melody Transcription"
@@ -122,14 +119,16 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
         <div className="min-h-[40px] rounded border border-neutral-700 bg-neutral-900 p-3 text-center font-mono text-lg">
           {hasPlayed ? (
             <>
-              <span className="text-emerald-400">{givenNames}</span>
               {userNotes.length > 0 && (
                 <span className="text-neutral-100">
-                  {" "}{userNotes.map((m) => noteLabel(m)).join(" ")}
+                  {userNotes.map((m) => noteLabel(m)).join(" ")}
                 </span>
               )}
               {userNotes.length < question.midiNotes.length && !feedback && (
                 <span className="text-neutral-600 animate-pulse"> _</span>
+              )}
+              {userNotes.length === 0 && !feedback && (
+                <span className="text-neutral-500">Click the first note...</span>
               )}
             </>
           ) : (
@@ -142,7 +141,6 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
             startOctave={3}
             endOctave={5}
             activeNotes={userNotes}
-            givenNotes={[givenNote]}
             onNoteClick={handleNoteClick}
             interactive={!feedback}
             compact
@@ -151,7 +149,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
         {hasPlayed && !feedback && userNotes.length < question.midiNotes.length && (
           <p className="text-center text-sm text-neutral-500">
-            Enter note {userNotes.length + 1} of {question.midiNotes.length}
+            Note {userNotes.length + 1} of {question.midiNotes.length}
           </p>
         )}
 
@@ -160,9 +158,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
         )}
 
         {!hasPlayed && (
-          <p className="text-center text-neutral-500">
-            Press Play to hear the melody (the first note is a hint).
-          </p>
+          <p className="text-center text-neutral-500">Press Play to hear the melody.</p>
         )}
 
         {feedback && (
