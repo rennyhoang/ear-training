@@ -106,6 +106,8 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
   if (!question) return null
 
+  const givenNote = question.midiNotes[0]
+
   return (
     <ExerciseShell
       title="Melody Transcription"
@@ -119,16 +121,14 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
         <div className="min-h-[40px] rounded border border-neutral-700 bg-neutral-900 p-3 text-center font-mono text-lg">
           {hasPlayed ? (
             <>
+              <span className="text-emerald-400">{noteLabel(givenNote)}</span>
               {userNotes.length > 0 && (
                 <span className="text-neutral-100">
-                  {userNotes.map((m) => noteLabel(m)).join(" ")}
+                  {" "}{userNotes.map((m) => noteLabel(m)).join(" ")}
                 </span>
               )}
               {userNotes.length < question.midiNotes.length && !feedback && (
                 <span className="text-neutral-600 animate-pulse"> _</span>
-              )}
-              {userNotes.length === 0 && !feedback && (
-                <span className="text-neutral-500">Click the first note...</span>
               )}
             </>
           ) : (
@@ -141,6 +141,7 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
             startOctave={3}
             endOctave={5}
             activeNotes={userNotes}
+            givenNotes={[givenNote]}
             onNoteClick={handleNoteClick}
             interactive={!feedback}
             compact
