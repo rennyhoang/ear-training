@@ -122,9 +122,9 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
           {hasPlayed ? (
             <>
               <span className="text-emerald-400">{noteLabel(givenNote)}</span>
-              {userNotes.length > 0 && (
+              {userNotes.length > 1 && (
                 <span className="text-neutral-100">
-                  {" "}{userNotes.map((m) => noteLabel(m)).join(" ")}
+                  {" "}{userNotes.slice(1).map((m) => noteLabel(m)).join(" ")}
                 </span>
               )}
               {userNotes.length < question.midiNotes.length && !feedback && (
