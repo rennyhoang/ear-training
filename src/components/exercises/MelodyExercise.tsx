@@ -9,11 +9,15 @@ import { generateMelodyQuestion, MelodyQuestion } from "@/lib/exercises/generato
 import { useExerciseSession } from "@/lib/exercises/useSession"
 import { useSettings } from "@/lib/useSettings"
 
+const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+function noteLabel(midi: number): string {
+  return `${NOTE_NAMES_SHARP[midi % 12]}${Math.floor(midi / 12) - 1}`
+}
+
 interface MelodyExerciseProps {
   difficulty?: number
 }
-
-const NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 export function MelodyExercise({ difficulty: propDifficulty }: MelodyExerciseProps) {
   const { play, playMelody } = useAudio()
@@ -35,8 +39,10 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
       session.saveSession()
       return
     }
-    setQuestion(generateMelodyQuestion(difficulty))
-    setUserNotes([])
+    const q = generateMelodyQuestion(difficulty)
+    setQuestion(q)
+    // First note is given to the user
+    setUserNotes([q.midiNotes[0]])
     setFeedback(null)
     setHasPlayed(false)
     setQuestionNum((n) => n + 1)
@@ -50,7 +56,6 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
   const handlePlay = useCallback(async () => {
     if (!question) return
     setHasPlayed(true)
-    // Play key reference first (I chord), then melody
     await play({
       notes: [
         question.tonic + 4 * 12,
@@ -72,39 +77,36 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
   const handleNoteClick = useCallback(
     (midi: number) => {
-      if (feedback) return
-      setUserNotes((prev) => [...prev, midi])
+      if (!question || feedback) return
+
+      const nextIndex = userNotes.length
+      if (nextIndex >= question.midiNotes.length) return
+
+      const correctNote = question.midiNotes[nextIndex]
+      const isCorrect = midi === correctNote
+      const correctNames = question.midiNotes
+        .map((m) => noteLabel(m))
+        .join(" ")
+
+      if (isCorrect) {
+        const newNotes = [...userNotes, midi]
+        setUserNotes(newNotes)
+
+        // All notes matched
+        if (newNotes.length === question.midiNotes.length) {
+          setFeedback({ correct: true, correctAnswer: correctNames })
+          setScore((s) => ({ correct: s.correct + 1, total: s.total + 1 }))
+          session.recordAnswer(true, newNotes, correctNames)
+        }
+      } else {
+        // Wrong note → immediate feedback
+        setFeedback({ correct: false, correctAnswer: correctNames })
+        setScore((s) => ({ correct: s.correct, total: s.total + 1 }))
+        session.recordAnswer(false, userNotes, correctNames)
+      }
     },
-    [feedback]
+    [question, feedback, userNotes, session]
   )
-
-  const handleRemoveLast = useCallback(() => {
-    setUserNotes((prev) => prev.slice(0, -1))
-  }, [])
-
-  const handleClear = useCallback(() => {
-    setUserNotes([])
-  }, [])
-
-  const handleSubmit = useCallback(() => {
-    if (!question || feedback) return
-    if (userNotes.length === 0) return
-
-    const correct =
-      userNotes.length === question.midiNotes.length &&
-      userNotes.every((n, i) => n === question.midiNotes[i])
-
-    const correctNames = question.midiNotes
-      .map((m) => `${NOTE_NAMES_SHARP[m % 12]}${Math.floor(m / 12) - 1}`)
-      .join(" ")
-
-    setFeedback({ correct, correctAnswer: correctNames })
-    setScore((s) => ({
-      correct: s.correct + (correct ? 1 : 0),
-      total: s.total + 1,
-    }))
-    session.recordAnswer(correct, userNotes, correctNames)
-  }, [question, feedback, userNotes, session])
 
   if (showSummary && session.lastResult) {
     return (
@@ -121,9 +123,10 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
 
   if (!question) return null
 
-  const userNoteNames = userNotes
-    .map((m) => `${NOTE_NAMES_SHARP[m % 12]}${Math.floor(m / 12) - 1}`)
-    .join(" ")
+  const givenNote = question.midiNotes[0]
+  const enteredNotes = userNotes.slice(0) // all notes including given
+  const givenNames = givenNote ? noteLabel(givenNote) : ""
+  const userEnteredLabels = userNotes.slice(1).map((m) => noteLabel(m)).join(" ")
 
   return (
     <ExerciseShell
@@ -145,56 +148,48 @@ export function MelodyExercise({ difficulty: propDifficulty }: MelodyExercisePro
         )}
 
         <div className="min-h-[40px] rounded border border-neutral-700 bg-neutral-900 p-3 text-center font-mono text-lg">
-          {userNotes.length > 0
-            ? userNoteNames
-            : hasPlayed
-              ? "Click the piano keys to enter the melody"
-              : "Press Play to hear the melody"}
+          {hasPlayed ? (
+            <>
+              <span className="text-emerald-400">{givenNames}</span>
+              {userEnteredLabels && (
+                <span className="text-neutral-100">
+                  {" "}{userEnteredLabels}
+                </span>
+              )}
+              {userNotes.length < question.midiNotes.length && !feedback && (
+                <span className="text-neutral-600 animate-pulse"> _</span>
+              )}
+            </>
+          ) : (
+            "Press Play to hear the melody"
+          )}
         </div>
 
         <div className="flex justify-center">
           <PianoKeyboard
             startOctave={3}
             endOctave={5}
-            activeNotes={userNotes}
+            activeNotes={userNotes.slice(0)}
+            givenNotes={[givenNote]}
             onNoteClick={handleNoteClick}
             interactive={!feedback}
             compact
           />
         </div>
 
-        {hasPlayed && !feedback && (
-          <div className="flex justify-center gap-3">
-            {userNotes.length > 0 && (
-              <>
-                <button
-                  onClick={handleRemoveLast}
-                  className="rounded border border-neutral-700 px-3 py-1 text-sm hover:bg-neutral-800"
-                >
-                  Remove last
-                </button>
-                <button
-                  onClick={handleClear}
-                  className="rounded border border-neutral-700 px-3 py-1 text-sm hover:bg-neutral-800"
-                >
-                  Clear all
-                </button>
-              </>
-            )}
-            {userNotes.length > 0 && (
-              <button
-                onClick={handleSubmit}
-                className="rounded bg-neutral-100 px-4 py-1 text-sm font-medium text-neutral-900 hover:bg-neutral-200"
-              >
-                Submit ({userNotes.length}/{question.midiNotes.length} notes)
-              </button>
-            )}
-          </div>
+        {hasPlayed && !feedback && userNotes.length < question.midiNotes.length && (
+          <p className="text-center text-sm text-neutral-500">
+            Note {userNotes.length} of {question.midiNotes.length} — click the next pitch
+          </p>
+        )}
+
+        {hasPlayed && !feedback && userNotes.length >= question.midiNotes.length && (
+          <p className="text-center text-sm text-green-400">All notes entered!</p>
         )}
 
         {!hasPlayed && (
           <p className="text-center text-neutral-500">
-            Press Play to hear the melody (a reference chord will play first).
+            Press Play to hear the melody (the first note is given).
           </p>
         )}
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useRef } from "react"
+import { useCallback, useMemo } from "react"
 import { NOTE_NAMES } from "@/lib/theory/notes"
 import { useAudio } from "@/components/audio/AudioProvider"
 
@@ -16,14 +16,14 @@ interface WhiteKey {
   midi: number
   name: string
   label: string
-  index: number
+  globalIndex: number
 }
 
 interface BlackKey {
   midi: number
   name: string
-  label: string
-  x: number
+  /** Index of the white key this black key sits behind */
+  precedingWhiteGlobalIndex: number
 }
 
 function buildKeys(startOctave: number, endOctave: number) {
@@ -35,27 +35,23 @@ function buildKeys(startOctave: number, endOctave: number) {
   for (let octave = startOctave; octave <= endOctave; octave++) {
     const baseMidi = (octave + 1) * 12
 
-    WHITE_IN_OCTAVE.forEach((chromatic, i) => {
-      const midi = baseMidi + chromatic
+    WHITE_IN_OCTAVE.forEach((chromatic) => {
       whites.push({
-        midi,
+        midi: baseMidi + chromatic,
         name: NOTE_NAMES[chromatic],
         label: `${NOTE_NAMES[chromatic]}${octave}`,
-        index: globalWhiteIndex,
+        globalIndex: globalWhiteIndex,
       })
       globalWhiteIndex++
     })
 
-    BLACK_IN_OCTAVE.forEach((chromatic, bi) => {
-      const midi = baseMidi + chromatic
-      // black key sits after the white key at position (bi+1)
-      const precedingWhiteIndex = globalWhiteIndex - 7 + (bi + 1)
-      const x = precedingWhiteIndex * WHITE_KEY_WIDTH + WHITE_KEY_WIDTH - BLACK_KEY_WIDTH / 2
+    BLACK_IN_OCTAVE.forEach((chromatic) => {
+      const precedingWhiteChromatic = chromatic - 1
+      const precedingWhiteIdxInOctave = WHITE_IN_OCTAVE.indexOf(precedingWhiteChromatic)
       blacks.push({
-        midi,
+        midi: baseMidi + chromatic,
         name: NOTE_NAMES[chromatic],
-        label: `${NOTE_NAMES[chromatic]}${octave}`,
-        x,
+        precedingWhiteGlobalIndex: globalWhiteIndex - 7 + precedingWhiteIdxInOctave,
       })
     })
   }
@@ -67,6 +63,7 @@ interface PianoKeyboardProps {
   startOctave?: number
   endOctave?: number
   activeNotes?: number[]
+  givenNotes?: number[]
   onNoteClick?: (midi: number) => void
   showLabels?: boolean
   interactive?: boolean
@@ -77,6 +74,7 @@ export function PianoKeyboard({
   startOctave = 3,
   endOctave = 5,
   activeNotes = [],
+  givenNotes = [],
   onNoteClick,
   showLabels = true,
   interactive = true,
@@ -85,7 +83,9 @@ export function PianoKeyboard({
   const { play, init } = useAudio()
 
   const { whites, blacks } = useMemo(() => buildKeys(startOctave, endOctave), [startOctave, endOctave])
+
   const activeSet = useMemo(() => new Set(activeNotes), [activeNotes])
+  const givenSet = useMemo(() => new Set(givenNotes), [givenNotes])
 
   const handleClick = useCallback(
     async (midi: number) => {
@@ -97,11 +97,11 @@ export function PianoKeyboard({
     [interactive, init, play, onNoteClick]
   )
 
-  const w = compact ? WHITE_KEY_WIDTH * 0.6 : WHITE_KEY_WIDTH
-  const bh = compact ? BLACK_KEY_HEIGHT * 0.6 : BLACK_KEY_HEIGHT
-  const wh = compact ? WHITE_KEY_HEIGHT * 0.6 : WHITE_KEY_HEIGHT
-  const bw = compact ? BLACK_KEY_WIDTH * 0.6 : BLACK_KEY_WIDTH
-
+  const scale = compact ? 0.6 : 1
+  const w = WHITE_KEY_WIDTH * scale
+  const wh = WHITE_KEY_HEIGHT * scale
+  const bw = BLACK_KEY_WIDTH * scale
+  const bh = BLACK_KEY_HEIGHT * scale
   const total = whites.length * w
 
   return (
@@ -109,52 +109,66 @@ export function PianoKeyboard({
       className="relative overflow-x-auto"
       style={{ width: total, minHeight: wh + 8 }}
     >
-      {/* White keys */}
       <div className="flex">
-        {whites.map((key) => (
-          <button
-            key={key.midi}
-            type="button"
-            onMouseDown={() => handleClick(key.midi)}
-            style={{ width: w, height: wh }}
-            className={`
-              relative border border-neutral-600 rounded-b
-              ${activeSet.has(key.midi) ? "bg-blue-400" : "bg-neutral-100"}
-              ${interactive ? "cursor-pointer active:bg-neutral-300" : "cursor-default"}
-              transition-colors
-            `}
-          >
-            {showLabels && (
-              <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-neutral-400 pointer-events-none select-none">
-                {key.name}
-              </span>
-            )}
-          </button>
-        ))}
+        {whites.map((key) => {
+          const isActive = activeSet.has(key.midi)
+          const isGiven = givenSet.has(key.midi)
+          let bg = "bg-neutral-100"
+          if (isGiven) bg = "bg-emerald-300"
+          else if (isActive) bg = "bg-blue-400"
+
+          return (
+            <button
+              key={key.midi}
+              type="button"
+              onMouseDown={() => handleClick(key.midi)}
+              style={{ width: w, height: wh }}
+              className={`
+                relative border border-neutral-600 rounded-b ${bg}
+                ${interactive ? "cursor-pointer active:bg-neutral-300" : "cursor-default"}
+                transition-colors
+              `}
+            >
+              {showLabels && (
+                <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-neutral-400 pointer-events-none select-none">
+                  {key.name}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
-      {/* Black keys */}
+
       <div className="absolute left-0 top-0" style={{ pointerEvents: "none" }}>
-        {blacks.map((key) => (
-          <button
-            key={key.midi}
-            type="button"
-            onMouseDown={() => handleClick(key.midi)}
-            style={{
-              position: "absolute",
-              left: key.x,
-              width: bw,
-              height: bh,
-              pointerEvents: "auto",
-              zIndex: 10,
-            }}
-            className={`
-              rounded-b border border-neutral-800
-              ${activeSet.has(key.midi) ? "bg-blue-700" : "bg-neutral-900"}
-              ${interactive ? "cursor-pointer active:bg-neutral-700" : "cursor-default"}
-              transition-colors
-            `}
-          />
-        ))}
+        {blacks.map((key) => {
+          const x = key.precedingWhiteGlobalIndex * w + w - bw / 2
+          const isActive = activeSet.has(key.midi)
+          const isGiven = givenSet.has(key.midi)
+          let bg = "bg-neutral-900"
+          if (isGiven) bg = "bg-emerald-700"
+          else if (isActive) bg = "bg-blue-700"
+
+          return (
+            <button
+              key={key.midi}
+              type="button"
+              onMouseDown={() => handleClick(key.midi)}
+              style={{
+                position: "absolute",
+                left: x,
+                width: bw,
+                height: bh,
+                pointerEvents: "auto",
+                zIndex: 10,
+              }}
+              className={`
+                rounded-b border border-neutral-800 ${bg}
+                ${interactive ? "cursor-pointer active:bg-neutral-700" : "cursor-default"}
+                transition-colors
+              `}
+            />
+          )
+        })}
       </div>
     </div>
   )
